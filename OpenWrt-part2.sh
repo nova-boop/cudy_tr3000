@@ -42,6 +42,28 @@ sed -i 's|TARGET_CFLAGS := $(filter-out -O%,$(TARGET_CFLAGS)) -Wno-unterminated-
 sed -i '/-DENABLE_PROGRAMS:Bool=ON/s/$/ \\/' package/libs/mbedtls/Makefile
 sed -i '/-DENABLE_PROGRAMS:Bool=ON/a \	-DENABLE_WERROR=OFF' package/libs/mbedtls/Makefile
 
+# arm-trusted-firmware-mediatek: the locally generated git snapshot tarball is
+# not reproducible on the runner (submodule/.git metadata), so PKG_MIRROR_HASH
+# fails. The official mirror ships the exact tarball matching the hash; seed it
+# into dl/ so the download step does not fall back to a mismatching git archive.
+ATF_MK="package/boot/arm-trusted-firmware-mediatek/Makefile"
+if [ -f "$ATF_MK" ]; then
+	ATF_DATE=$(sed -n 's/^PKG_SOURCE_DATE:=//p' "$ATF_MK")
+	ATF_SHA=$(sed -n 's/^PKG_SOURCE_VERSION:=//p' "$ATF_MK" | cut -c1-8)
+	ATF_HASH=$(sed -n 's/^PKG_MIRROR_HASH:=//p' "$ATF_MK")
+	if [ -n "$ATF_DATE" ] && [ -n "$ATF_SHA" ] && [ -n "$ATF_HASH" ] && [ "$ATF_HASH" != "skip" ]; then
+		ATF_FILE="arm-trusted-firmware-mediatek-$(echo "$ATF_DATE" | tr '-' '.')~${ATF_SHA}.tar.zst"
+		mkdir -p dl
+		ATF_GOT=$(sha256sum "dl/$ATF_FILE" 2>/dev/null | cut -d' ' -f1)
+		if [ "$ATF_GOT" != "$ATF_HASH" ]; then
+			rm -f "dl/$ATF_FILE"
+			curl -fL --retry 3 --max-time 300 \
+				-o "dl/$ATF_FILE" "https://sources.openwrt.org/$ATF_FILE" \
+				|| rm -f "dl/$ATF_FILE"
+		fi
+	fi
+fi
+
 #允许root用户编译
 export FORCE_UNSAFE_CONFIGURE=1
 
