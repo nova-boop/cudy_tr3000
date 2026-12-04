@@ -11,8 +11,10 @@ uci batch<<EOF
 	commit system
 EOF
 
-# --- 2. 设置软件源为中科大 ---
-sed -i 's_downloads.openwrt.org_mirrors.ustc.edu.cn/openwrt_' /etc/opkg/distfeeds.conf
+# --- 2. 设置软件源为中科大（apk / opkg 双兼容）---
+for F in /etc/apk/repositories /etc/opkg/distfeeds.conf; do
+	[ -f "$F" ] && sed -i 's|downloads.openwrt.org|mirrors.ustc.edu.cn/openwrt|g' "$F"
+done
 
 # --- 3. TTYD 配置 (检查初始化脚本更准确) ---
 if [ -e /etc/init.d/ttyd ];then

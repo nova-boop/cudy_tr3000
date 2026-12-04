@@ -1,0 +1,4 @@
+# IDE 配置
+.idea/
+qodana.yaml
+*.iml

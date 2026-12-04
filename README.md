@@ -2,11 +2,12 @@
 
 # Version 
 ```text
-  CUDY_TR3000_V1_114M_IM_25_12:  tag openwrt-25.12
+  CUDY_TR3000_V1_114M_IM_MASTER:  tag immortalwrt master
+  CUDY_TR3000_V1_114M_IM_V25.12.2:  tag immortalwrt v25.12.2
 ```
 
 # Config
-Config Buildinfo here: [config.buildinfo](https://github.com/nova-boop/cudy_tr3000/releases/download/CUDY_TR3000_V1_114M_IM_25_12/config.buildinfo)
+Config Buildinfo here: [config.buildinfo](https://github.com/nova-boop/cudy_tr3000/releases/download/CUDY_TR3000_V1_114M_IM_MASTER/config.buildinfo)
 Config config here: [openwrt-tr3000.config](https://raw.githubusercontent.com/nova-boop/cudy_tr3000/refs/heads/main/OpenWrt-TR3000.config)
 
 # Enable Slider switch Custom Configuration
@@ -23,37 +24,46 @@ vim /etc/rc.button/reset
 ```
 
 # Plug -in
+固件实际内置的插件（与 `OpenWrt-TR3000.config` 一致）：
 ```text
-luci-app-adguardhome=y
+luci-app-argon-config=y
+luci-app-aurora-config=y
 luci-app-autoreboot=y
 luci-app-cloudflared=y
 luci-app-ddns=y
 luci-app-diskman=y
+luci-app-eqosplus=y
+luci-app-filemanager=y
 luci-app-hd-idle=y
 luci-app-https-dns-proxy=y
 luci-app-natmapt=y
-luci-app-nft-qos=y
 luci-app-oaf=y
-luci-app-xxxxwall=y
+luci-app-passwall=y
+luci-app-passwall_INCLUDE_NaiveProxy=y
+luci-app-passwall_INCLUDE_SingBox=y
 luci-app-poweroff=y
 luci-app-pushbot=y
 luci-app-samba4=y
 luci-app-socat=y
+luci-app-timecontrol=y
+luci-app-timewol=y
 luci-app-ttyd=y
-luci-app-turboacc=y
 luci-app-uhttpd=y
 luci-app-upnp=y
 luci-app-usb-printer=y
 luci-app-vlmcsd=y
 luci-app-wifischedule=y
 luci-app-wolplus=y
-luci-proto-ipv6=y
-luci-proto-ppp=y
+luci-proto-amneziawg=y
 luci-proto-relay=y
 luci-proto-wireguard=y
 luci-theme-argon=y
-luci-theme-bootstrap=y
+luci-theme-aurora=y
 ```
+
+未内置（需要时自行装）：`luci-app-turboacc`（MTK 硬件卸载，immortalwrt master 无对应包）、`luci-app-nft-qos`、`luci-app-adguardhome`、`luci-app-haproxy`。
+
+注意：`luci-theme-bootstrap` 已改用 `luci-theme-argon` 作为默认主题。
 
 # Actions-OpenWrt
 

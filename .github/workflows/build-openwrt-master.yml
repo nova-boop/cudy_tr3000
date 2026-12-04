@@ -181,6 +181,43 @@ jobs:
         ls -lh
         du -h $OPENWRT_PATH/files
         tree -ifh $OPENWRT_PATH/files
+
+    - name: Download naiveproxy
+      run: |
+        cd $OPENWRT_PATH
+
+        # 从 feeds 里解析版本，避免 passwall feed 更新后失配
+        MK=$(find feeds -path "*/naiveproxy/Makefile" | head -1)
+        if [ -z "$MK" ]; then
+          echo "⚠️ 未找到 naiveproxy/Makefile，跳过 UPX"
+          exit 0
+        fi
+        VER=$(sed -n 's/^PKG_VERSION:=//p' "$MK" | tr -d ' ')
+        REL=$(sed -n 's/^PKG_RELEASE:=//p' "$MK" | tr -d ' ')
+        ARCH=$(grep -m1 '^CONFIG_TARGET_ARCH_PACKAGES=' .config | cut -d'"' -f2)
+        [ -n "$ARCH" ] || ARCH=aarch64_cortex-a53
+        PKG="naiveproxy-v${VER}-${REL}-openwrt-${ARCH}.tar.xz"
+        echo "naiveproxy: v${VER}-${REL}  arch=${ARCH}"
+
+        if ! curl -sSfLO "https://github.com/klzgrad/naiveproxy/releases/download/v${VER}-${REL}/${PKG}"; then
+          echo "⚠️ 下载失败，跳过 UPX"
+          exit 0
+        fi
+
+        rm -rf naive_tmp && mkdir -p naive_tmp
+        tar -xJf "$PKG" -C naive_tmp
+        NAIVE=$(find naive_tmp -type f -name naive | head -1)
+        if [ -z "$NAIVE" ]; then
+          echo "⚠️ 解包后未找到 naive 二进制，跳过"
+          exit 0
+        fi
+
+        # -0：无损 -2：标准 -3：较高 -9：最高 --best：最佳
+        upx -6 "$NAIVE" || echo "⚠️ UPX 压缩失败，使用原始二进制"
+
+        mkdir -p $OPENWRT_PATH/files/usr/bin
+        mv -f "$NAIVE" $OPENWRT_PATH/files/usr/bin/naive
+        ls -lh $OPENWRT_PATH/files/usr/bin/naive
         
     # - name: Download AdGuardHome
     #   run: |
