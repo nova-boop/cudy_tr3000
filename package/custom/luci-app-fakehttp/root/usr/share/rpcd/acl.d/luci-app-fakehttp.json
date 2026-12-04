@@ -1,0 +1,18 @@
+{
+	"luci-app-fakehttp": {
+		"description": "Grant access to FakeHTTP configuration and status",
+		"read": {
+			"uci": [ "fakehttp" ],
+			"file": {
+				"/tmp/fakehttp.log": [ "read" ],
+				"/usr/libexec/fakehttp-nft.sh status": [ "exec" ]
+			},
+			"ubus": {
+				"service": [ "list" ]
+			}
+		},
+		"write": {
+			"uci": [ "fakehttp" ]
+		}
+	}
+}

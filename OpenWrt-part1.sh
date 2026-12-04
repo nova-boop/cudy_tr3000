@@ -36,6 +36,12 @@ function git_sparse_clone() {
   cd .. && rm -rf $repodir
 }
 
+# 自定义软件包：fakehttp + luci-app-fakehttp
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p package/custom
+cp -rf "$SCRIPT_DIR/package/custom/fakehttp" package/custom/
+cp -rf "$SCRIPT_DIR/package/custom/luci-app-fakehttp" package/custom/
+
 
 # top install
 sed -i '1i\
