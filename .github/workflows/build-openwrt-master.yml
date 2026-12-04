@@ -11,14 +11,7 @@ env:
   CONFIG_FILE: OpenWrt-TR3000.config
   DIY_P1_SH: OpenWrt-part1.sh
   DIY_P2_SH: OpenWrt-part2.sh
-  # 磁盘不够：maximize-build-space 之后根分区只剩 100MB，
-  # @actions/cache 的缓存包（3.2G）无处解压，恢复缓存必然 ENOSPC。
-  # 先关掉缓存，恢复时再开。
-  CACHE_TOOLCHAIN: false
-  # 临时文件（gcc/ld、解压、mktemp）统一放大盘，别写根分区
-  TMPDIR: ${{ github.workspace }}/tmp
-  TEMP: ${{ github.workspace }}/tmp
-  TMP: ${{ github.workspace }}/tmp
+  CACHE_TOOLCHAIN: true
   UPLOAD_BIN_DIR: false
   FIRMWARE_RELEASE: true
   FIRMWARE_TAG: CUDY_TR3000_V1_114M_IM_MASTER
@@ -29,394 +22,322 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
-    - name: Check Server Performance
-      run: |
-        echo "警告⚠"
-        echo "分配的服务器性能有限，若选择的插件过多，务必注意CPU性能！"
-        echo -e "已知CPU型号(降序): 7763，8370C，8272CL，8171M，E5-2673\n"
-        echo "--------------------------CPU信息--------------------------"
-        echo "CPU物理数量: $(cat /proc/cpuinfo | grep "physical id" | sort | uniq | wc -l)"
-        echo "CPU核心数量: $(nproc)"
-        echo -e "CPU型号信息:$(cat /proc/cpuinfo | grep -m1 name | awk -F: '{print $2}')\n"
-        echo "--------------------------内存信息--------------------------"
-        echo "已安装内存详细信息:"
-        echo -e "$(sudo lshw -short -C memory | grep GiB)\n"
-        echo "--------------------------硬盘信息--------------------------"
-        echo "硬盘数量: $(ls /dev/sd* | grep -v [1-9] | wc -l)" && df -hT
+      - name: Check Server Performance
+        run: |
+          echo "警告⚠"
+          echo "分配的服务器性能有限，若选择的插件过多，务必注意CPU性能！"
+          echo -e "已知CPU型号(降序): 7763，8370C，8272CL，8171M，E5-2673\n"
+          echo "--------------------------CPU信息--------------------------"
+          echo "CPU物理数量: $(cat /proc/cpuinfo | grep "physical id" | sort | uniq | wc -l)"
+          echo "CPU核心数量: $(nproc)"
+          echo -e "CPU型号信息:$(cat /proc/cpuinfo | grep -m1 name | awk -F: '{print $2}')\n"
+          echo "--------------------------内存信息--------------------------"
+          echo "已安装内存详细信息:"
+          echo -e "$(sudo lshw -short -C memory | grep GiB)\n"
+          echo "--------------------------硬盘信息--------------------------"
+          echo "硬盘数量: $(ls /dev/sd* | grep -v [1-9] | wc -l)" && df -hT
 
-    - name: Initialization Environment
-      env:
-        DEBIAN_FRONTEND: noninteractive
-      run: |
-        docker images -q | xargs -r docker rmi
-        sudo rm -rf /usr/share/dotnet /etc/apt/sources.list.d /usr/local/lib/android $AGENT_TOOLSDIRECTORY
-        sudo -E apt-get -y purge azure-cli ghc* zulu* llvm* firefox google* dotnet* powershell openjdk* mongodb* moby* || true
-        sudo -E apt-get -y update
-        
-        # sudo -E apt-get -y install $(curl -fsSL is.gd/depends_ubuntu_2204)
-        sudo -E apt-get -y install build-essential python3-setuptools python3-pip
-        sudo apt install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
-        bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib \
-        g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
-        libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
-        libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano \
-        ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils \
-        python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
-        upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
-        
-        sudo -E apt-get -y install  ccache  curl git libelf-dev libfuse-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses5-dev libncursesw5-dev libpython3-dev libreadline-dev libssl-dev libtool p7zip p7zip-full unzip vim wget jq libc6-dev libffi-dev libpcre3-dev libsqlite3-dev  zip gzip upx tree
-        sudo -E apt-get -y install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext  python3-distutils rsync zlib1g-dev file wget python3-setuptools python3-pyelftools libpam0g-dev libev-dev
-  
-        sudo -E systemctl daemon-reload
-        sudo -E apt-get -y autoremove --purge
-        sudo -E apt-get -y clean
-        sudo timedatectl set-timezone "$TZ"
+      - name: Initialization Environment
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          docker images -q | xargs -r docker rmi
+          sudo rm -rf /usr/share/dotnet /etc/apt/sources.list.d /usr/local/lib/android $AGENT_TOOLSDIRECTORY
+          sudo -E apt-get -y purge azure-cli ghc* zulu* llvm* firefox google* dotnet* powershell openjdk* mongodb* moby* || true
+          sudo -E apt-get -y update
+          
+          # sudo -E apt-get -y install $(curl -fsSL is.gd/depends_ubuntu_2204)
+          sudo -E apt-get -y install build-essential python3-setuptools python3-pip
+          sudo apt install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+          bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib \
+          g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
+          libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
+          libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano \
+          ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils \
+          python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
+          upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
+          
+          sudo -E apt-get -y install  ccache  curl git libelf-dev libfuse-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses5-dev libncursesw5-dev libpython3-dev libreadline-dev libssl-dev libtool p7zip p7zip-full unzip vim wget jq libc6-dev libffi-dev libpcre3-dev libsqlite3-dev  zip gzip upx tree
+          sudo -E apt-get -y install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext  python3-distutils rsync zlib1g-dev file wget python3-setuptools python3-pyelftools libpam0g-dev libev-dev
+          
+          sudo -E systemctl daemon-reload
+          sudo -E apt-get -y autoremove --purge
+          sudo -E apt-get -y clean
+          sudo timedatectl set-timezone "$TZ"
 
-    - name: Combine Disks
-      uses: easimon/maximize-build-space@master
-      with:
-        swap-size-mb: 1024
-        # /mnt 没有单独挂载，临时 PV 也建在根分区上，所以根分区最终剩余
-        # = temp-reserve-mb（root-reserve 只是根 PV 的大小，root-reserve
-        # 必须大于 temp-reserve，否则临时 PV 算不出尺寸）。
-        # 之前 temp-reserve-mb: 100 → 根分区只剩 100MB，缓存包无处解压。
-        temp-reserve-mb: 8192
-        root-reserve-mb: 12288
+      - name: Combine Disks
+        uses: easimon/maximize-build-space@master
+        with:
+          swap-size-mb: 1024
+          temp-reserve-mb: 100
+          root-reserve-mb: 1024
 
-    - name: Checkout
-      uses: actions/checkout@main
+      - name: Checkout
+        uses: actions/checkout@main
 
-    - name: Clone Source Code
-      run: |
-        # actions/checkout 会 git clean 工作区，tmp 目录要在 checkout 之后建
-        mkdir -p "$GITHUB_WORKSPACE/tmp"
-        df -hT $GITHUB_WORKSPACE
-        git clone -b $REPO_BRANCH --single-branch $REPO_URL openwrt
-        cd openwrt
-        echo "OPENWRT_PATH=$PWD" >> $GITHUB_ENV
-        COMMIT_AUTHOR=$(git show -s --date=short --format="作者: %an")
-        echo "COMMIT_AUTHOR=$COMMIT_AUTHOR" >> $GITHUB_ENV
-        COMMIT_DATE=$(git show -s --date=short --format="时间: %ci")
-        echo "COMMIT_DATE=$COMMIT_DATE" >> $GITHUB_ENV
-        COMMIT_MESSAGE=$(git show -s --date=short --format="内容: %s")
-        echo "COMMIT_MESSAGE=$COMMIT_MESSAGE" >> $GITHUB_ENV
-        COMMIT_HASH=$(git show -s --date=short --format="hash: %H")
-        echo "COMMIT_HASH=$COMMIT_HASH" >> $GITHUB_ENV
+      - name: Clone Source Code
+        run: |
+          df -hT $GITHUB_WORKSPACE
+          git clone -b $REPO_BRANCH --single-branch $REPO_URL openwrt
+          cd openwrt
+          echo "OPENWRT_PATH=$PWD" >> $GITHUB_ENV
+          COMMIT_AUTHOR=$(git show -s --date=short --format="作者: %an")
+          echo "COMMIT_AUTHOR=$COMMIT_AUTHOR" >> $GITHUB_ENV
+          COMMIT_DATE=$(git show -s --date=short --format="时间: %ci")
+          echo "COMMIT_DATE=$COMMIT_DATE" >> $GITHUB_ENV
+          COMMIT_MESSAGE=$(git show -s --date=short --format="内容: %s")
+          echo "COMMIT_MESSAGE=$COMMIT_MESSAGE" >> $GITHUB_ENV
+          COMMIT_HASH=$(git show -s --date=short --format="hash: %H")
+          echo "COMMIT_HASH=$COMMIT_HASH" >> $GITHUB_ENV
 
-    - name: Generate Variables
-      run: |
-        cp $CONFIG_FILE $OPENWRT_PATH/.config
-        cd $OPENWRT_PATH
-        make defconfig > /dev/null 2>&1
-        SOURCE_REPO="$(echo $REPO_URL | awk -F '/' '{print $(NF)}')"
-        echo "SOURCE_REPO=$SOURCE_REPO" >> $GITHUB_ENV
-        DEVICE_TARGET=$(cat .config | grep CONFIG_TARGET_BOARD | awk -F '"' '{print $2}')
-        echo "DEVICE_TARGET=$DEVICE_TARGET" >> $GITHUB_ENV
-        DEVICE_SUBTARGET=$(cat .config | grep CONFIG_TARGET_SUBTARGET | awk -F '"' '{print $2}')
-        echo "DEVICE_SUBTARGET=$DEVICE_SUBTARGET" >> $GITHUB_ENV
+      - name: Generate Variables
+        run: |
+          cp $CONFIG_FILE $OPENWRT_PATH/.config
+          cd $OPENWRT_PATH
+          make defconfig > /dev/null 2>&1
+          SOURCE_REPO="$(echo $REPO_URL | awk -F '/' '{print $(NF)}')"
+          echo "SOURCE_REPO=$SOURCE_REPO" >> $GITHUB_ENV
+          DEVICE_TARGET=$(cat .config | grep CONFIG_TARGET_BOARD | awk -F '"' '{print $2}')
+          echo "DEVICE_TARGET=$DEVICE_TARGET" >> $GITHUB_ENV
+          DEVICE_SUBTARGET=$(cat .config | grep CONFIG_TARGET_SUBTARGET | awk -F '"' '{print $2}')
+          echo "DEVICE_SUBTARGET=$DEVICE_SUBTARGET" >> $GITHUB_ENV
+          
+          echo "BUILD_DATE=$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S")" >> $GITHUB_ENV
+          echo "BUILD_MARK=${GITHUB_REPOSITORY%%/*}" >> $GITHUB_ENV
 
-        echo "BUILD_DATE=$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S")" >> $GITHUB_ENV
-        echo "BUILD_MARK=${GITHUB_REPOSITORY%%/*}" >> $GITHUB_ENV
+      - name: Cache Toolchain
+        if: env.CACHE_TOOLCHAIN == 'true'
+        uses: HiGarfield/cachewrtbuild@main
+        with:
+          ccache: true
+          toolchain: true
+          mixkey: ${{ env.SOURCE_REPO }}-${{ env.REPO_BRANCH }}-${{ env.DEVICE_TARGET }}-${{ env.DEVICE_SUBTARGET }}
+          prefix: ${{ env.OPENWRT_PATH }}
 
-    - name: Cache Toolchain
-      if: env.CACHE_TOOLCHAIN == 'true'
-      uses: HiGarfield/cachewrtbuild@main
-      with:
-        ccache: true
-        toolchain: true
-        mixkey: ${{ env.SOURCE_REPO }}-${{ env.REPO_BRANCH }}-${{ env.DEVICE_TARGET }}-${{ env.DEVICE_SUBTARGET }}
-        prefix: ${{ env.OPENWRT_PATH }}
-        extra_paths: |
-          dl
+      - name:  Load custom feeds
+        run: |
+          chmod +x $DIY_P1_SH
+          cd $OPENWRT_PATH
+          $GITHUB_WORKSPACE/$DIY_P1_SH
 
-    - name:  Load custom feeds
-      run: |
-        chmod +x $DIY_P1_SH
-        cd $OPENWRT_PATH
-        $GITHUB_WORKSPACE/$DIY_P1_SH
+      - name: Install Feeds
+        run: |
+          cd $OPENWRT_PATH
+          ./scripts/feeds install -a
 
-    - name: Install Feeds
-      run: |
-        cd $OPENWRT_PATH
-        ./scripts/feeds install -a
+      - name: Load Custom Configuration
+        run: |
+          [ -e files ] && mv files $OPENWRT_PATH/files
+          [ -e $CONFIG_FILE ] && mv $CONFIG_FILE $OPENWRT_PATH/.config
+          chmod +x $GITHUB_WORKSPACE/scripts/*.sh
+          chmod +x $DIY_P2_SH
+          
+          cd $OPENWRT_PATH
+          
+          echo -e "$GITHUB_WORKSPACE/$DIY_P2_SH"
+          $GITHUB_WORKSPACE/$DIY_P2_SH
+          
+          echo -e "preset-terminal-tools.sh"
+          $GITHUB_WORKSPACE/scripts/preset-terminal-tools.sh
+          
+          du -h $OPENWRT_PATH/files
+          tree -ifh $OPENWRT_PATH/files
 
-    - name: Load Custom Configuration
-      run: |
-        [ -e files ] && mv files $OPENWRT_PATH/files
-        [ -e $CONFIG_FILE ] && mv $CONFIG_FILE $OPENWRT_PATH/.config
-        chmod +x $GITHUB_WORKSPACE/scripts/*.sh
-        chmod +x $DIY_P2_SH
-        
-        cd $OPENWRT_PATH
-        
-        echo -e "$GITHUB_WORKSPACE/$DIY_P2_SH"
-        $GITHUB_WORKSPACE/$DIY_P2_SH
-        
-        echo -e "preset-terminal-tools.sh"
-        $GITHUB_WORKSPACE/scripts/preset-terminal-tools.sh
+      # - name: Download xray
+      #   run: |
+      #     cd $OPENWRT_PATH
+      #     LATEST_VERSION=$(curl -s https://api.github.com/repos/XTLS/Xray-core/releases/latest | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
+      #     curl -LO https://github.com/XTLS/Xray-core/releases/download/v$LATEST_VERSION/Xray-linux-arm64-v8a.zip
+      #     unzip Xray-linux-arm64-v8a.zip -d Xray-linux-arm64-v8a
+      #     rm Xray-linux-arm64-v8a.zip
+      #     # -0：无损 -2：标准 -3: 较高 -9:最高 --best：最佳
+      #     upx -6 Xray-linux-arm64-v8a/xray
 
-        du -h $OPENWRT_PATH/files
-        tree -ifh $OPENWRT_PATH/files
-        
-    # - name: Download xray
-    #   run: |
-    #     cd $OPENWRT_PATH
-    #     LATEST_VERSION=$(curl -s https://api.github.com/repos/XTLS/Xray-core/releases/latest | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
-    #     curl -LO https://github.com/XTLS/Xray-core/releases/download/v$LATEST_VERSION/Xray-linux-arm64-v8a.zip
-    #     unzip Xray-linux-arm64-v8a.zip -d Xray-linux-arm64-v8a
-    #     rm Xray-linux-arm64-v8a.zip
-    #     # -0：无损 -2：标准 -3: 较高 -9:最高 --best：最佳
-    #     upx -6 Xray-linux-arm64-v8a/xray
+      #     mkdir -p $OPENWRT_PATH/files/usr/bin
+      #     mv Xray-linux-arm64-v8a/xray $OPENWRT_PATH/files/usr/bin/
+      #     ls -lh
+      #     du -h $OPENWRT_PATH/files
+      #     tree -ifh $OPENWRT_PATH/files
 
-    #     mkdir -p $OPENWRT_PATH/files/usr/bin
-    #     mv Xray-linux-arm64-v8a/xray $OPENWRT_PATH/files/usr/bin/
-    #     ls -lh
-    #     du -h $OPENWRT_PATH/files
-    #     tree -ifh $OPENWRT_PATH/files
+      - name: Download sing-box
+        run: |
+          cd $OPENWRT_PATH
+          
+          # latest
+          # LATEST_VERSION=$(curl -s https://api.github.com/repos/SagerNet/sing-box/releases/latest | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
+          
+          # pre-releases
+          LATEST_VERSION=$(curl -s https://api.github.com/repos/SagerNet/sing-box/releases | jq -r '[.[] | select(.prerelease == true) | select(.tag_name | test("alpha|pre|beta"; "i"))] | sort_by(.created_at) | last | .tag_name' | sed -E 's/^v//')
+          
+          curl -LO https://github.com/SagerNet/sing-box/releases/download/v$LATEST_VERSION/sing-box-$LATEST_VERSION-linux-arm64-musl.tar.gz
+          mkdir sing_box_temp
+          tar -zxvf sing-box-$LATEST_VERSION-linux-arm64-musl.tar.gz
+          
+          # -0：无损 -2：标准 -3: 较高 -9:最高 --best：最佳
+          upx -6 sing-box-$LATEST_VERSION-linux-arm64-musl/sing-box
+          
+          mkdir -p $OPENWRT_PATH/files/usr/bin
+          mv sing-box-$LATEST_VERSION-linux-arm64-musl/sing-box $OPENWRT_PATH/files/usr/bin/
+          ls -lh
+          du -h $OPENWRT_PATH/files
+          tree -ifh $OPENWRT_PATH/files
 
-    - name: Download sing-box
-      run: |
-        cd $OPENWRT_PATH
+      - name: Download naiveproxy
+        run: |
+          cd $OPENWRT_PATH
+          
+          # 从 feeds 里解析版本，避免 passwall feed 更新后失配
+          MK=$(find feeds -path "*/naiveproxy/Makefile" | head -1)
+          if [ -z "$MK" ]; then
+            echo "⚠️ 未找到 naiveproxy/Makefile，跳过 UPX"
+            exit 0
+          fi
+          VER=$(sed -n 's/^PKG_VERSION:=//p' "$MK" | tr -d ' ')
+          REL=$(sed -n 's/^PKG_RELEASE:=//p' "$MK" | tr -d ' ')
+          ARCH=$(grep -m1 '^CONFIG_TARGET_ARCH_PACKAGES=' .config | cut -d'"' -f2)
+          [ -n "$ARCH" ] || ARCH=aarch64_cortex-a53
+          PKG="naiveproxy-v${VER}-${REL}-openwrt-${ARCH}.tar.xz"
+          echo "naiveproxy: v${VER}-${REL}  arch=${ARCH}"
+          
+          if ! curl -sSfLO "https://github.com/klzgrad/naiveproxy/releases/download/v${VER}-${REL}/${PKG}"; then
+            echo "⚠️ 下载失败，跳过 UPX"
+            exit 0
+          fi
+          
+          rm -rf naive_tmp && mkdir -p naive_tmp
+          tar -xJf "$PKG" -C naive_tmp
+          NAIVE=$(find naive_tmp -type f -name naive | head -1)
+          if [ -z "$NAIVE" ]; then
+            echo "⚠️ 解包后未找到 naive 二进制，跳过"
+            exit 0
+          fi
+          
+          # -0：无损 -2：标准 -3：较高 -9：最高 --best：最佳
+          upx -6 "$NAIVE" || echo "⚠️ UPX 压缩失败，使用原始二进制"
+          
+          mkdir -p $OPENWRT_PATH/files/usr/bin
+          mv -f "$NAIVE" $OPENWRT_PATH/files/usr/bin/naive
+          ls -lh $OPENWRT_PATH/files/usr/bin/naive
+          
+          # - name: Download AdGuardHome
+          #   run: |
+          #     cd $OPENWRT_PATH
+          #     LATEST_VERSION=$(curl -s https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/latest | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
+          #     curl -LO https://github.com/AdguardTeam/AdGuardHome/releases/download/v$LATEST_VERSION/AdGuardHome_linux_arm64.tar.gz
+          #     tar -zxvf AdGuardHome_linux_arm64.tar.gz
+          #     mv AdGuardHome AdGuardHome_temp
+          #     ls -lh  AdGuardHome_temp
+          #      # -0：无损 -2：标准 -3: 较高 -9:最高 --best：最佳
+          #     upx -6 AdGuardHome_temp/AdGuardHome
+          #     ls -lh  AdGuardHome_temp
+          #     mv AdGuardHome_temp/AdGuardHome $OPENWRT_PATH/files/usr/bin/
+          #     ls -lh 
+          #     du -h $OPENWRT_PATH/files
+          #     tree -ifh $OPENWRT_PATH/files
 
-        # latest
-        # LATEST_VERSION=$(curl -s https://api.github.com/repos/SagerNet/sing-box/releases/latest | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
+      - name: Download DL Package
+        run: |
+          cd $OPENWRT_PATH
+          make defconfig
+          make download -j$(nproc)
+          find dl -size -1024c -exec ls -l {} \;
+          find dl -size -1024c -exec rm -f {} \;
 
-        # pre-releases
-        LATEST_VERSION=$(curl -s https://api.github.com/repos/SagerNet/sing-box/releases | jq -r '[.[] | select(.prerelease == true) | select(.tag_name | test("alpha|pre|beta"; "i"))] | sort_by(.created_at) | last | .tag_name' | sed -E 's/^v//')
+      - name: Clear old firewall4 patches and apply SONiC FullCone
+        run: |
+          cd $OPENWRT_PATH
+          rm -f package/network/config/firewall4/patches/001-firewall4-add-support-for-fullcone-nat.patch
+          make package/network/config/firewall4/clean
+          curl -sSL https://raw.githubusercontent.com/mufeng05/openwrt-sonic-fullcone/master/add_sonic_fullcone.sh | bash
 
-        curl -LO https://github.com/SagerNet/sing-box/releases/download/v$LATEST_VERSION/sing-box-$LATEST_VERSION-linux-arm64-musl.tar.gz
-        mkdir sing_box_temp
-        tar -zxvf sing-box-$LATEST_VERSION-linux-arm64-musl.tar.gz
-        
-        # -0：无损 -2：标准 -3: 较高 -9:最高 --best：最佳
-        upx -6 sing-box-$LATEST_VERSION-linux-arm64-musl/sing-box
+      - name: Check hack patch
+        run: |
+          cd $OPENWRT_PATH
+          
+          echo -e "\n\n\n"
+          # rm -rf target/linux/generic/hack-6.12/952-add-net-conntrack-events-support-multiple-registrant.patch
+          # rm -rf target/linux/generic/hack-6.12/953-net-patch-linux-kernel-to-support-shortcut-fe.patch
+          # rm -rf target/linux/generic/hack-6.18/952-net-conntrack-events-support-multiple-registrant.patch
+          ls -l target/linux/generic/hack-6.18/
 
-        mkdir -p $OPENWRT_PATH/files/usr/bin
-        mv sing-box-$LATEST_VERSION-linux-arm64-musl/sing-box $OPENWRT_PATH/files/usr/bin/
-        ls -lh
-        du -h $OPENWRT_PATH/files
-        tree -ifh $OPENWRT_PATH/files
+      - name: Compile Firmware
+        id: compile
+        run: |
+          cd $OPENWRT_PATH
+          mkdir -p files/etc/uci-defaults
+          cp $GITHUB_WORKSPACE/scripts/init-settings.sh files/etc/uci-defaults/99-init-settings
+          echo -e "$(nproc) thread compile"
+          
+          export USE_CCACHE=1
+          export CCACHE_DIR=$OPENWRT_PATH/.ccache
+          ccache -M 5G
+          
+          make -j$(nproc) || make -j1 || make -j1 V=s
+          echo "status=success" >> $GITHUB_OUTPUT
+          echo "DATE=$(date +"%Y-%m-%d %H:%M:%S")" >> $GITHUB_ENV
+          echo "FILE_DATE=$(date +"%Y.%m.%d")" >> $GITHUB_ENV
 
-    # - name: Download AdGuardHome
-    #   run: |
-    #     cd $OPENWRT_PATH
-    #     LATEST_VERSION=$(curl -s https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/latest | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
-    #     curl -LO https://github.com/AdguardTeam/AdGuardHome/releases/download/v$LATEST_VERSION/AdGuardHome_linux_arm64.tar.gz
-    #     tar -zxvf AdGuardHome_linux_arm64.tar.gz
-    #     mv AdGuardHome AdGuardHome_temp
-    #     ls -lh  AdGuardHome_temp
-    #      # -0：无损 -2：标准 -3: 较高 -9:最高 --best：最佳
-    #     upx -6 AdGuardHome_temp/AdGuardHome
-    #     ls -lh  AdGuardHome_temp
-    #     mv AdGuardHome_temp/AdGuardHome $OPENWRT_PATH/files/usr/bin/
-    #     ls -lh 
-    #     du -h $OPENWRT_PATH/files
-    #     tree -ifh $OPENWRT_PATH/files
-        
-    - name: Download DL Package
-      run: |
-        cd $OPENWRT_PATH
-        make defconfig
-        # make download 的 foreach 循环用 ';' 串联子目标，退出码只取最后一个，
-        # 会掩盖 package/download 的失败。这里分阶段调用，失败则串行重试。
-        # 没有缓存时源包全部现下，镜像偶发超时很常见，重试几轮再判失败。
-        for t in tools/download toolchain/download package/download target/download; do
-          echo "=== $t ==="
-          ok=0
-          for i in 1 2 3; do
-            if make "$t" -j8; then ok=1; break; fi
-            echo "=== $t attempt $i failed, retrying serially ==="
-            make "$t" -j1 V=s && { ok=1; break; }
-            sleep 30
-          done
-          [ "$ok" = 1 ] || { echo "ERROR: $t failed after 3 attempts"; exit 1; }
-        done
-        find dl -size -1024c -exec ls -l {} \;
-        find dl -size -1024c -exec rm -f {} \;
+      - name: Check Space Usage
+        if: (!cancelled())
+        run: df -hT
 
-    - name: Compress naiveproxy
-      run: |
-        cd $OPENWRT_PATH
+      - name: Upload Bin Directory
+        if: steps.compile.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
+        uses: actions/upload-artifact@main
+        with:
+          name: ${{ env.SOURCE_REPO }}-bin-${{ env.DEVICE_TARGET }}-${{ env.DEVICE_SUBTARGET }}-${{ env.FILE_DATE }}
+          path: ${{ env.OPENWRT_PATH }}/bin
 
-        # naiveproxy 的 "源码包" 就是 klzgrad 的预编译包，make download 已下到 dl/
-        TAR=$(ls dl/naiveproxy-*.tar.xz 2>/dev/null | head -1)
-        if [ -z "$TAR" ]; then
-          echo "⚠️ dl/ 里没有 naiveproxy-*.tar.xz，跳过 UPX（将使用原始二进制）"
-          exit 0
-        fi
-        echo "naiveproxy source: $TAR"
+      - name: Organize Files
+        if: steps.compile.outputs.status == 'success'
+        run: |
+          cd $OPENWRT_PATH
+          make defconfig
+          ./scripts/diffconfig.sh > $CONFIG_FILE
+          
+          cd $OPENWRT_PATH/bin/targets/*/*
+          cat sha256sums
+          cp $OPENWRT_PATH/.config build.config
+          mv -f $OPENWRT_PATH/bin/packages/*/*/*.apk packages
+          tar -zcf Packages.tar.gz packages
+          rm -rf packages feeds.buildinfo version.buildinfo
+          
+          #echo "KERNEL_VERSION=$(cat *.manifest | grep ^kernel | cut -d- -f2 | cut -d'~' -f1 | tr -d ' ')" >> $GITHUB_ENV
+          #cp $OPENWRT_PATH/build_dir/target-*/linux-*/linux-$KERNEL_VERSION/.config kernel.config
+          ls -lh $OPENWRT_PATH/build_dir/target-*/linux-*/linux-*
+          
+          echo "KERNEL=$(cat *.manifest | grep ^kernel | cut -d- -f2 | tr -d ' ')" >> $GITHUB_ENV
+          echo "FIRMWARE_PATH=$PWD" >> $GITHUB_ENV
 
-        rm -rf naive_tmp && mkdir -p naive_tmp
-        tar -xJf "$TAR" -C naive_tmp
-        NAIVE=$(find naive_tmp -type f -name naive | head -1)
-        if [ -z "$NAIVE" ]; then
-          echo "⚠️ 解包后未找到 naive 二进制，跳过"
-          exit 0
-        fi
+      - name: Upload Firmware To Artifact
+        if: steps.compile.outputs.status == 'success' && env.FIRMWARE_RELEASE != 'true'
+        uses: actions/upload-artifact@main
+        with:
+          name: ${{ env.SOURCE_REPO }}-firmware-${{ env.DEVICE_TARGET }}-${{ env.DEVICE_SUBTARGET }}-${{ env.FILE_DATE }}
+          path: ${{ env.FIRMWARE_PATH }}
 
-        # -0：无损 -2：标准 -3：较高 -9：最高 --best：最佳
-        upx -6 "$NAIVE" || echo "⚠️ UPX 压缩失败，使用原始二进制"
+      - name: Upload Firmware To Release
+        if: steps.compile.outputs.status == 'success' && env.FIRMWARE_RELEASE == 'true'
+        uses: ncipollo/release-action@v1
+        with:
+          name: R${{ env.DATE }} for ${{ env.FIRMWARE_TAG }}
+          allowUpdates: true
+          tag: ${{ env.FIRMWARE_TAG }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          artifacts: ${{ env.FIRMWARE_PATH }}/*
+          body: |
+            **This is OpenWrt Firmware for ${{ env.FIRMWARE_TAG }}**
+            ### 📒 固件信息
+            - 💻 平台架构: ${{ env.DEVICE_TARGET }}-${{ env.DEVICE_SUBTARGET }}
+            - ⚽ 固件源码: ${{ env.REPO_URL }}
+            - 💝 源码分支: ${{ env.REPO_BRANCH }}
+            - 🚀 内核版本: ${{ env.KERNEL }}
+            - 🌐 默认地址: 192.168.9.1
+            - 🔑 默认密码: password
+            ### 🧊 固件版本
+            - 固件编译前最后一次➦[主源码](${{ env.REPO_URL }})更新记录
+            - ${{ env.COMMIT_AUTHOR }}
+            - ${{ env.COMMIT_DATE }}
+            - ${{ env.COMMIT_MESSAGE }}
+            - ${{ env.COMMIT_HASH }}
 
-        mkdir -p $OPENWRT_PATH/files/usr/bin
-        mv -f "$NAIVE" $OPENWRT_PATH/files/usr/bin/naive
-        ls -lh $OPENWRT_PATH/files/usr/bin/naive
-
-    - name: Clear old firewall4 patches and apply SONiC FullCone
-      run: |
-        cd $OPENWRT_PATH
-        rm -f package/network/config/firewall4/patches/001-firewall4-add-support-for-fullcone-nat.patch
-        make package/network/config/firewall4/clean
-        curl -sSL https://raw.githubusercontent.com/mufeng05/openwrt-sonic-fullcone/master/add_sonic_fullcone.sh | bash
-
-    - name: Check hack patch
-      run: |
-        cd $OPENWRT_PATH
-        
-        echo -e "\n\n\n"
-        # rm -rf target/linux/generic/hack-6.12/952-add-net-conntrack-events-support-multiple-registrant.patch
-        # rm -rf target/linux/generic/hack-6.12/953-net-patch-linux-kernel-to-support-shortcut-fe.patch
-        # rm -rf target/linux/generic/hack-6.18/952-net-conntrack-events-support-multiple-registrant.patch
-        ls -l target/linux/generic/hack-6.18/
-        
-    - name: Compile Firmware
-      id: compile
-      run: |
-        cd $OPENWRT_PATH
-        mkdir -p files/etc/uci-defaults
-        cp $GITHUB_WORKSPACE/scripts/init-settings.sh files/etc/uci-defaults/99-init-settings
-        echo -e "$(nproc) thread compile"
-        
-        export USE_CCACHE=1
-        export CCACHE_DIR=$OPENWRT_PATH/.ccache
-        # 3G：与 dl 缓存共用 GitHub 10GB 配额
-        ccache -M 3G
-        
-        make -j$(nproc) || make -j1 || make -j1 V=s
-        echo "status=success" >> $GITHUB_OUTPUT
-        echo "DATE=$(date +"%Y-%m-%d %H:%M:%S")" >> $GITHUB_ENV
-        echo "FILE_DATE=$(date +"%Y.%m.%d")" >> $GITHUB_ENV
-
-    - name: CCache Statistics
-      if: (!cancelled())
-      run: |
-        cd $OPENWRT_PATH
-        ccache -s || true
-
-    - name: Check Space Usage
-      if: (!cancelled())
-      continue-on-error: true
-      run: |
-        set +e
-        echo "===== 磁盘分区 ====="
-        df -hT
-        echo "===== 工作区各目录占用 ====="
-        du -sh "$GITHUB_WORKSPACE"/* 2>/dev/null | sort -h | tail -15
-        echo "===== OpenWrt 树内各目录占用 ====="
-        du -sh "$OPENWRT_PATH"/* 2>/dev/null | sort -h | tail -15
-        echo "===== 缓存内容占用（dl / ccache / toolchain）====="
-        du -sh "$OPENWRT_PATH/dl" 2>/dev/null
-        du -sh "$OPENWRT_PATH/.ccache" 2>/dev/null
-        du -sh "$OPENWRT_PATH"/staging_dir/tool* 2>/dev/null
-        du -sh "$OPENWRT_PATH"/staging_dir/host* 2>/dev/null
-        echo "===== 根分区可用空间（缓存打包需要）====="
-        df -h / | tail -1
-        echo "===== dl 目录最大的 10 个文件 ====="
-        find "$OPENWRT_PATH/dl" -type f -printf '%s %p\n' 2>/dev/null | sort -rn | head -10 | awk '{printf "%.1f MB  %s\n", $1/1048576, $2}'
-        true
-
-    - name: Upload Bin Directory
-      if: steps.compile.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
-      uses: actions/upload-artifact@main
-      with:
-        name: ${{ env.SOURCE_REPO }}-bin-${{ env.DEVICE_TARGET }}-${{ env.DEVICE_SUBTARGET }}-${{ env.FILE_DATE }}
-        path: ${{ env.OPENWRT_PATH }}/bin
-
-    - name: Organize Files
-      if: steps.compile.outputs.status == 'success'
-      run: |
-        cd $OPENWRT_PATH
-        make defconfig
-        ./scripts/diffconfig.sh > $CONFIG_FILE
-        
-        cd $OPENWRT_PATH/bin/targets/*/*
-        cat sha256sums
-        cp $OPENWRT_PATH/.config build.config
-        mv -f $OPENWRT_PATH/bin/packages/*/*/*.apk packages
-        tar -zcf Packages.tar.gz packages
-        rm -rf packages feeds.buildinfo version.buildinfo
-
-        #echo "KERNEL_VERSION=$(cat *.manifest | grep ^kernel | cut -d- -f2 | cut -d'~' -f1 | tr -d ' ')" >> $GITHUB_ENV
-        #cp $OPENWRT_PATH/build_dir/target-*/linux-*/linux-$KERNEL_VERSION/.config kernel.config
-        ls -lh $OPENWRT_PATH/build_dir/target-*/linux-*/linux-*
-        
-        echo "KERNEL=$(cat *.manifest | grep ^kernel | cut -d- -f2 | tr -d ' ')" >> $GITHUB_ENV
-        echo "FIRMWARE_PATH=$PWD" >> $GITHUB_ENV
-
-    - name: Upload Firmware To Artifact
-      if: steps.compile.outputs.status == 'success' && env.FIRMWARE_RELEASE != 'true'
-      uses: actions/upload-artifact@main
-      with:
-        name: ${{ env.SOURCE_REPO }}-firmware-${{ env.DEVICE_TARGET }}-${{ env.DEVICE_SUBTARGET }}-${{ env.FILE_DATE }}
-        path: ${{ env.FIRMWARE_PATH }}
-
-    - name: Upload Firmware To Release
-      if: steps.compile.outputs.status == 'success' && env.FIRMWARE_RELEASE == 'true'
-      uses: ncipollo/release-action@v1
-      with:
-        name: R${{ env.DATE }} for ${{ env.FIRMWARE_TAG }}
-        allowUpdates: true
-        tag: ${{ env.FIRMWARE_TAG }}
-        token: ${{ secrets.GITHUB_TOKEN }}
-        artifacts: ${{ env.FIRMWARE_PATH }}/*
-        body: |
-          **This is OpenWrt Firmware for ${{ env.FIRMWARE_TAG }}**
-          ### 📒 固件信息
-          - 💻 平台架构: ${{ env.DEVICE_TARGET }}-${{ env.DEVICE_SUBTARGET }}
-          - ⚽ 固件源码: ${{ env.REPO_URL }}
-          - 💝 源码分支: ${{ env.REPO_BRANCH }}
-          - 🚀 内核版本: ${{ env.KERNEL }}
-          - 🌐 默认地址: 192.168.9.1
-          - 🔑 默认密码: password
-          ### 🧊 固件版本
-          - 固件编译前最后一次➦[主源码](${{ env.REPO_URL }})更新记录
-          - ${{ env.COMMIT_AUTHOR }}
-          - ${{ env.COMMIT_DATE }}
-          - ${{ env.COMMIT_MESSAGE }}
-          - ${{ env.COMMIT_HASH }}
-
-    # cachewrtbuild 的缓存打包在 post-job 阶段执行，会在根分区写 cache.tzst。
-    # 编译过程会占满根分区导致 "No space left on device"，这里在保存缓存前先腾出空间。
-    # 注意：以下要缓存的路径必须保留（staging_dir/host*, staging_dir/tool*, .ccache, dl）
-    - name: Free Space Before Cache Save
-      if: (!cancelled())
-      continue-on-error: true
-      run: |
-        set +e
-        echo "===== 清理前磁盘 ====="
-        df -h /
-        df -h "$GITHUB_WORKSPACE"
-        # build_dir 是编译中间产物，最大且不被缓存，删除后可释放几十 GB
-        rm -rf "$OPENWRT_PATH/build_dir"
-        # staging_dir 只保留缓存需要的 host/toolchain（hostpkg 可重建，不缓存以省空间）
-        find "$OPENWRT_PATH/staging_dir" -maxdepth 1 -mindepth 1 \
-            ! -name 'host' ! -name 'tool*' -exec rm -rf {} + 2>/dev/null
-        # 固件已上传，清理 bin/tmp/feeds 等大盘垃圾
-        rm -rf "$OPENWRT_PATH/tmp" "$OPENWRT_PATH/bin" "$OPENWRT_PATH/feeds" "$OPENWRT_PATH/logs"
-        # 为 post-cache 的 tar/zstd 提供大盘临时目录（避免写满根分区 /tmp）
-        mkdir -p "$OPENWRT_PATH/tmp"
-        echo "TMPDIR=$OPENWRT_PATH/tmp" >> "$GITHUB_ENV"
-        echo "TEMP=$OPENWRT_PATH/tmp" >> "$GITHUB_ENV"
-        echo "TMP=$OPENWRT_PATH/tmp" >> "$GITHUB_ENV"
-        # 释放根分区空间（post-action 的临时文件可能落在 /tmp；root 被 maximize-build-space 预留得很小）
-        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost \
-          /opt/hostedtoolcache /usr/local/.ghcup /usr/share/swift /usr/local/share/powershell \
-          /usr/local/share/chromium /usr/local/lib/heroku /usr/share/miniconda /opt/az 2>/dev/null
-        sudo docker image prune -af 2>/dev/null
-        sudo rm -rf /var/lib/docker/buildkit 2>/dev/null
-        sudo apt-get clean 2>/dev/null
-        echo "===== 清理后磁盘 ====="
-        df -h /
-        df -h "$GITHUB_WORKSPACE"
-        echo "===== 保留的缓存内容 ====="
-        du -sh "$OPENWRT_PATH"/staging_dir/host* "$OPENWRT_PATH"/staging_dir/tool* "$OPENWRT_PATH/.ccache" "$OPENWRT_PATH/dl" 2>/dev/null
-        true
