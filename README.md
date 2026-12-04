@@ -61,9 +61,30 @@ luci-theme-argon=y
 luci-theme-aurora=y
 ```
 
-未内置（需要时自行装）：`luci-app-turboacc`（MTK 硬件卸载，immortalwrt master 无对应包）、`luci-app-nft-qos`、`luci-app-adguardhome`、`luci-app-haproxy`。
+未内置（需要时自行装）：`luci-app-turboacc`（MTK 厂商 HNAT，immortalwrt master 无对应包，主线内核已自带 `mtk_ppe_offload`，无需 turboacc）、`luci-app-nft-qos`、`luci-app-adguardhome`、`luci-app-haproxy`。
 
 注意：`luci-theme-bootstrap` 已改用 `luci-theme-argon` 作为默认主题。
+
+# 流量分载与限速（MT7981）
+
+内核已内置 MT7981 的 PPE 硬件卸载（`CONFIG_NET_MEDIATEK_SOC=y` → `mtk_ppe_offload`），
+fw4 通过 `flow_offloading_hw` 打开硬件分载，创建带 `flags offload` 的 flowtable 由驱动接管。
+
+三个开关在 **LuCI → 防火墙 → 常规设置 → 流量分载**：
+
+| 开关 | 默认 | 作用 |
+|---|---|---|
+| 软件流量分载 | 开 | fw4 建 flowtable，连接走软件转发加速 |
+| 硬件流量分载 | 关 | PPE 做 IPv4 硬件 NAT（HNAPT），吞吐最高 |
+
+**硬件卸载默认关闭**：硬件做 NAT 会绕过软件层的 fullcone，NAT 类型退化，
+`natmapt` 的打洞会失败。需要极限吞吐时再勾选“硬件流量分载”。
+
+fw4 在创建硬件 flowtable 失败时会自动降级为软件分载并打印
+`Hardware flow offloading unavailable, falling back to software offloading`，不会导致网络不通。
+
+`luci-app-eqosplus`（ifb 限速）与流量分载**不冲突**：被整形的流量走 ifb，不进 flowtable，
+未整形的流量照常卸载。想限速时开 eqosplus 即可，无需关卸载。
 
 # Actions-OpenWrt
 

@@ -1,0 +1,20 @@
+#!/bin/sh
+
+# 流量分载默认设置
+#   flow_offloading=1    软件流量分载（fw4 建 flowtable，被整形的流量走 ifb 不受影响）
+#   flow_offloading_hw=0 硬件流量分载（MT7981 PPE 做 IPv4 硬件 NAT）
+#
+# 硬件卸载默认关闭，原因：硬件做 NAT 会绕过软件层的 fullcone，
+# NAT 类型会退化，natmapt 的打洞会失败。需要极限吞吐时再去
+# LuCI → 防火墙 → 常规设置 里勾选“硬件流量分载”。
+#
+# 说明：fw4 在创建硬件 flowtable 失败时会自动降级为软件分载并告警
+# “Hardware flow offloading unavailable, falling back to software offloading”。
+
+uci batch <<-EOF
+	set firewall.@defaults[0].flow_offloading='1'
+	set firewall.@defaults[0].flow_offloading_hw='0'
+	commit firewall
+EOF
+
+exit 0
