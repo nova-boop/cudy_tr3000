@@ -206,8 +206,12 @@ jobs:
       run: |
         cd $OPENWRT_PATH
         make defconfig
-        # 并行下载；失败则串行重试一次（git 源在并发时偶发瞬时失败）
-        make download -j8 || make download -j1 V=s
+        # make download 的 foreach 循环用 ';' 串联子目标，退出码只取最后一个，
+        # 会掩盖 package/download 的失败。这里分阶段调用，失败则串行重试一次。
+        for t in tools/download toolchain/download package/download target/download; do
+          echo "=== $t ==="
+          make "$t" -j8 || make "$t" -j1 V=s
+        done
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
 
