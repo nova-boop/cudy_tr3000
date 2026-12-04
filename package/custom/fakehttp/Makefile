@@ -18,7 +18,7 @@ define Package/fakehttp
   CATEGORY:=Network
   TITLE:=Obfuscate TCP handshakes as HTTP(S) via NFQUEUE
   URL:=https://github.com/MikeWang000000/FakeHTTP
-  DEPENDS:=+libnetfilter-queue +kmod-nft-queue +nftables +resolveip
+  DEPENDS:=+libnetfilter-queue +kmod-nft-queue +nftables-json +resolveip
 endef
 
 define Package/fakehttp/description

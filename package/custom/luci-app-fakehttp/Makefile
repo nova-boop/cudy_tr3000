@@ -9,3 +9,6 @@ LUCI_TITLE:=LuCI support for FakeHTTP
 LUCI_DEPENDS:=+fakehttp
 
 include $(TOPDIR)/feeds/luci/luci.mk
+
+# call BuildPackage - OpenWrt buildroot signature
+
