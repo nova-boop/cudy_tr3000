@@ -125,10 +125,59 @@ do_start() {
 
 do_stop() {
 	"$NFT_BIN" delete table inet fakehttp_bypass 2>/dev/null || true
+	"$NFT_BIN" delete table inet fakehttp_debug 2>/dev/null || true
 }
 
 do_status() {
 	"$NFT_BIN" list table inet fakehttp_bypass 2>/dev/null || echo "Rule table not active"
+}
+
+# 诊断模式：在独立的调试表里统计所有出站 SYN（不排队、不影响转发），
+# 用来区分“没有 SYN 到达”与“SYN 到达但没命中目标 IP/端口”。
+# 调试表独立于 fakehttp_bypass，不会干扰真实规则，stop 时一并清除。
+do_debug_on() {
+	local iface tmp
+	iface=$(resolve_iface)
+	tmp=$(mktemp) || return 1
+
+	{
+		echo "table inet fakehttp_debug {"
+		echo "	chain output {"
+		echo "		type filter hook output priority filter - 20; policy accept;"
+		if [ -n "$iface" ]; then
+			echo "		oifname \"$iface\" counter"
+		else
+			echo "		counter"
+		fi
+		echo "	}"
+		echo "	chain forward {"
+		echo "		type filter hook forward priority filter - 20; policy accept;"
+		if [ -n "$iface" ]; then
+			echo "		oifname \"$iface\" counter"
+		else
+			echo "		counter"
+		fi
+		echo "	}"
+		echo "}"
+	} > "$tmp"
+
+	"$NFT_BIN" delete table inet fakehttp_debug 2>/dev/null || true
+	if ! "$NFT_BIN" -f "$tmp"; then
+		echo "fakehttp: failed to load debug rules" >&2
+		rm -f "$tmp"
+		return 1
+	fi
+	rm -f "$tmp"
+	echo "fakehttp: debug rules installed (all outbound packets counted)"
+}
+
+do_debug_off() {
+	"$NFT_BIN" delete table inet fakehttp_debug 2>/dev/null || true
+	echo "fakehttp: debug rules removed"
+}
+
+do_debug_status() {
+	"$NFT_BIN" list table inet fakehttp_debug 2>/dev/null || echo "Debug rules not active"
 }
 
 case "$1" in
@@ -136,5 +185,8 @@ case "$1" in
 	stop)   do_stop ;;
 	status) do_status ;;
 	iface)  resolve_iface ;;
-	*) echo "Usage: $0 {start|stop|status|iface}" >&2; exit 1 ;;
+	debug)  do_debug_on ;;
+	"debug off")   do_debug_off ;;
+	"debug status") do_debug_status ;;
+	*) echo "Usage: $0 {start|stop|status|iface|debug [off|status]}" >&2; exit 1 ;;
 esac
