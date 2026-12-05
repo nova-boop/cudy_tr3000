@@ -2,29 +2,33 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=fakehttp
 PKG_VERSION:=0.9.18
-PKG_RELEASE:=1
+PKG_RELEASE:=2
+
+# 固定 commit 的 tarball，避免构建时 git clone 不稳定
+PKG_SOURCE_PROTO:=git
+PKG_SOURCE_URL:=https://github.com/killadm/FakeHTTP.git
+PKG_SOURCE_DATE:=2026-07-23
+PKG_SOURCE_VERSION:=59977c07f07b62c4bf15293c21e40bc3f9730b00
+PKG_MIRROR_HASH:=skip
+
+PKG_MAINTAINER:=FakeHTTP LuCI feed
 PKG_LICENSE:=GPL-3.0-or-later
 PKG_LICENSE_FILES:=LICENSE
-
-PKG_SOURCE:=0.9.18.tar.gz
-PKG_SOURCE_URL:=https://github.com/MikeWang000000/FakeHTTP/archive/refs/tags/
-PKG_HASH:=c95c4d46e122390b0dcfd8509c708a6fc6817fb3e325cb966bf81a62bae973be
-PKG_BUILD_DIR:=$(BUILD_DIR)/FakeHTTP-$(PKG_VERSION)
 
 include $(INCLUDE_DIR)/package.mk
 
 define Package/fakehttp
   SECTION:=net
   CATEGORY:=Network
-  TITLE:=Obfuscate TCP handshakes as HTTP(S) via NFQUEUE
-  URL:=https://github.com/MikeWang000000/FakeHTTP
-  DEPENDS:=+libnetfilter-queue +kmod-nft-queue +nftables-json +resolveip
+  SUBMENU:=Firewall
+  TITLE:=Obfuscate TCP connections into HTTP with NFQUEUE
+  URL:=https://github.com/killadm/FakeHTTP
+  DEPENDS:=+ca-bundle +uclient-fetch +libpthread +libnetfilter-queue +libnfnetlink +libmnl +nftables +kmod-nfnetlink-queue +kmod-nft-queue +resolveip
 endef
 
 define Package/fakehttp/description
-  FakeHTTP obfuscates the TCP handshake into HTTP/HTTPS-looking packets using
-  Netfilter Queue. Only handshake packets for configured targets are queued;
-  a dedicated nftables table (inet fakehttp_bypass) keeps it isolated from fw4.
+FakeHTTP obfuscates TCP connections into HTTP-like traffic by handling
+packets through Netfilter Queue.
 endef
 
 define Package/fakehttp/conffiles
@@ -32,27 +36,55 @@ define Package/fakehttp/conffiles
 endef
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -std=c99 -Wall \
-		-I$(PKG_BUILD_DIR)/include \
-		$(PKG_BUILD_DIR)/src/*.c \
-		-o $(PKG_BUILD_DIR)/fakehttp \
-		$(TARGET_LDFLAGS) -lnetfilter_queue -lnfnetlink -lmnl \
-		-DVERSION=\"$(PKG_VERSION)\"
+	$(MAKE) -C $(PKG_BUILD_DIR) \
+		CC="$(TARGET_CC)" \
+		STRIP="$(TARGET_CROSS)strip" \
+		CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
+		LDFLAGS="$(TARGET_LDFLAGS)" \
+		PREFIX="/usr" \
+		VERSION="$(PKG_VERSION)"
 endef
 
 define Package/fakehttp/install
 	$(INSTALL_DIR) $(1)/usr/bin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/fakehttp $(1)/usr/bin/fakehttp
-	$(STRIP) $(1)/usr/bin/fakehttp
-
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/build/fakehttp $(1)/usr/bin/fakehttp
 	$(INSTALL_DIR) $(1)/etc/config
-	$(INSTALL_CONF) ./files/fakehttp.config $(1)/etc/config/fakehttp
-
+	$(INSTALL_CONF) ./files/etc/config/fakehttp $(1)/etc/config/fakehttp
 	$(INSTALL_DIR) $(1)/etc/init.d
-	$(INSTALL_BIN) ./files/fakehttp.init $(1)/etc/init.d/fakehttp
-
+	$(INSTALL_BIN) ./files/etc/init.d/fakehttp $(1)/etc/init.d/fakehttp
+	$(INSTALL_DIR) $(1)/etc/uci-defaults
+	$(INSTALL_BIN) ./files/etc/uci-defaults/80-fakehttp-defaults $(1)/etc/uci-defaults/80-fakehttp-defaults
 	$(INSTALL_DIR) $(1)/usr/libexec
-	$(INSTALL_BIN) ./files/fakehttp-nft.sh $(1)/usr/libexec/fakehttp-nft.sh
+	$(INSTALL_BIN) ./files/usr/libexec/fakehttp-scheduled-restart $(1)/usr/libexec/fakehttp-scheduled-restart
+	$(INSTALL_BIN) ./files/usr/libexec/fakehttp-logread $(1)/usr/libexec/fakehttp-logread
+	$(INSTALL_BIN) ./files/usr/libexec/fakehttp-update $(1)/usr/libexec/fakehttp-update
+	$(INSTALL_DIR) $(1)/usr/share/fakehttp
+	$(INSTALL_DATA) ./files/usr/share/fakehttp/functions.sh $(1)/usr/share/fakehttp/functions.sh
+endef
+
+define Package/fakehttp/postinst
+#!/bin/sh
+[ -n "$$IPKG_INSTROOT" ] || {
+	/etc/init.d/fakehttp enable >/dev/null 2>&1 || true
+	/etc/init.d/fakehttp update_cron >/dev/null 2>&1 || true
+}
+exit 0
+endef
+
+define Package/fakehttp/prerm
+#!/bin/sh
+[ -n "$$IPKG_INSTROOT" ] || {
+	/etc/init.d/fakehttp stop_now >/dev/null 2>&1 || true
+	/etc/init.d/fakehttp clear_cron >/dev/null 2>&1 || true
+	/etc/init.d/fakehttp disable >/dev/null 2>&1 || true
+}
+exit 0
+endef
+
+define Package/fakehttp/postrm
+#!/bin/sh
+rm -rf /var/log/fakehttp /var/run/fakehttp 2>/dev/null || true
+exit 0
 endef
 
 $(eval $(call BuildPackage,fakehttp))
