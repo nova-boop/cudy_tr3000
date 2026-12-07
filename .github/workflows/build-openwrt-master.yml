@@ -283,21 +283,25 @@ jobs:
 
     - name: Check Space Usage
       if: (!cancelled())
+      continue-on-error: true
       run: |
+        set +e
         echo "===== 磁盘分区 ====="
         df -hT
         echo "===== 工作区各目录占用 ====="
-        du -sh $GITHUB_WORKSPACE/* 2>/dev/null | sort -h | tail -15
+        du -sh "$GITHUB_WORKSPACE"/* 2>/dev/null | sort -h | tail -15
         echo "===== OpenWrt 树内各目录占用 ====="
-        du -sh $OPENWRT_PATH/* 2>/dev/null | sort -h | tail -15
+        du -sh "$OPENWRT_PATH"/* 2>/dev/null | sort -h | tail -15
         echo "===== 缓存内容占用（dl / ccache / toolchain）====="
-        du -sh $OPENWRT_PATH/dl 2>/dev/null
-        du -sh $OPENWRT_PATH/.ccache 2>/dev/null
-        du -sh $OPENWRT_PATH/staging_dir/toolchain 2>/dev/null
+        du -sh "$OPENWRT_PATH/dl" 2>/dev/null
+        du -sh "$OPENWRT_PATH/.ccache" 2>/dev/null
+        du -sh "$OPENWRT_PATH"/staging_dir/tool* 2>/dev/null
+        du -sh "$OPENWRT_PATH"/staging_dir/host* 2>/dev/null
         echo "===== 根分区可用空间（缓存打包需要）====="
         df -h / | tail -1
         echo "===== dl 目录最大的 10 个文件 ====="
-        find $OPENWRT_PATH/dl -type f -printf '%s %p\n' 2>/dev/null | sort -rn | head -10 | awk '{printf "%.1f MB  %s\n", $1/1048576, $2}'
+        find "$OPENWRT_PATH/dl" -type f -printf '%s %p\n' 2>/dev/null | sort -rn | head -10 | awk '{printf "%.1f MB  %s\n", $1/1048576, $2}'
+        true
 
     - name: Upload Bin Directory
       if: steps.compile.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
