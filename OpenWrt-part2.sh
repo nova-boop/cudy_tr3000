@@ -44,8 +44,8 @@ sed -i '/-DENABLE_PROGRAMS:Bool=ON/a \	-DENABLE_WERROR=OFF' package/libs/mbedtls
 
 # arm-trusted-firmware-mediatek: the locally generated git snapshot tarball is
 # not reproducible on the runner (submodule/.git metadata), so PKG_MIRROR_HASH
-# fails. The official mirror ships the exact tarball matching the hash; seed it
-# into dl/ so the download step does not fall back to a mismatching git archive.
+# fails. Seed the official mirror tarball into dl/ so download does not fall back
+# to a mismatching git archive.
 ATF_MK="package/boot/arm-trusted-firmware-mediatek/Makefile"
 if [ -f "$ATF_MK" ]; then
 	ATF_DATE=$(sed -n 's/^PKG_SOURCE_DATE:=//p' "$ATF_MK")
@@ -57,9 +57,23 @@ if [ -f "$ATF_MK" ]; then
 		ATF_GOT=$(sha256sum "dl/$ATF_FILE" 2>/dev/null | cut -d' ' -f1)
 		if [ "$ATF_GOT" != "$ATF_HASH" ]; then
 			rm -f "dl/$ATF_FILE"
-			curl -fL --retry 3 --max-time 300 \
-				-o "dl/$ATF_FILE" "https://sources.openwrt.org/$ATF_FILE" \
-				|| rm -f "dl/$ATF_FILE"
+			for ATF_BASE in \
+				"https://sources.cdn.openwrt.org" \
+				"https://sources.openwrt.org" \
+				"https://downloads.openwrt.org/sources"; do
+				echo "Seeding ATF from ${ATF_BASE}/${ATF_FILE}"
+				if curl -fL --retry 3 --max-time 300 -o "dl/$ATF_FILE" "${ATF_BASE}/${ATF_FILE}"; then
+					ATF_GOT=$(sha256sum "dl/$ATF_FILE" 2>/dev/null | cut -d' ' -f1)
+					if [ "$ATF_GOT" = "$ATF_HASH" ]; then
+						echo "ATF seeded OK: $ATF_FILE"
+						break
+					fi
+					echo "ATF hash mismatch from ${ATF_BASE}: got $ATF_GOT expected $ATF_HASH"
+					rm -f "dl/$ATF_FILE"
+				else
+					rm -f "dl/$ATF_FILE"
+				fi
+			done
 		fi
 	fi
 fi
