@@ -41,6 +41,7 @@ mkdir -p package/custom
 rm -rf package/custom/fakehttp package/custom/luci-app-fakehttp package/custom/luci-app-taoistfuchen
 git clone --depth=1 https://github.com/crackerfly/OpenWrt-TaoistFuchen.git /tmp/taoistfuchen
 cp -rf /tmp/taoistfuchen/luci-app-taoistfuchen package/custom/
+chmod 0755   package/custom/luci-app-taoistfuchen/root/etc/init.d/*   package/custom/luci-app-taoistfuchen/root/etc/hotplug.d/iface/99-taoistfuchen   package/custom/luci-app-taoistfuchen/root/etc/uci-defaults/99_taoistfuchen   package/custom/luci-app-taoistfuchen/root/usr/bin/fakehttp   package/custom/luci-app-taoistfuchen/root/usr/share/taoistfuchen/boot-delay-runner.sh   package/custom/luci-app-taoistfuchen/root/www/cgi-bin/taoistfuchen-upload
 rm -rf /tmp/taoistfuchen
 
 
