@@ -918,61 +918,64 @@ function validateFilterValue(typeOpt) {
 	};
 }
 
-/* 目标列表校验：域名 / 域名:端口 / IPv4[:端口] / [IPv6][:端口] */
+/* 目标列表校验：域名 / 域名:端口 / IPv4[:端口] / [IPv6][:端口]
+ * 注意：LuCI 的 DynamicList 会逐项调用 validate，传入的是单个条目的字符串，
+ * 因此这里按单项处理；空值直接放行（允许清空整个列表）。 */
 function validateTargetList(sectionId, value) {
-	var list = Array.isArray(value) ? value : String(value || '').split(/\s+/);
-	var i, item, host, port, colons;
+	var item = String(value == null ? '' : value).trim();
+	var host, port, colons, end, colon;
 
-	for (i = 0; i < list.length; i++) {
-		item = String(list[i] || '').trim();
+	if (!item)
+		return true;
 
-		if (!item)
-			continue;
+	if (item.charAt(0) === '[') {
+		end = item.indexOf(']');
 
-		if (item.charAt(0) === '[') {
-			var end = item.indexOf(']');
+		if (end < 0)
+			return 'IPv6 地址格式应为 [地址] 或 [地址]:端口';
 
-			if (end < 0)
-				return 'IPv6 地址格式应为 [地址] 或 [地址]:端口';
+		host = item.substring(1, end);
+		port = item.substring(end + 1);
 
-			host = item.substring(1, end);
-			port = item.substring(end + 1);
+		if (port.charAt(0) === ':')
+			port = port.substring(1);
+		else if (port.length)
+			return 'IPv6 地址格式应为 [地址] 或 [地址]:端口';
 
-			if (port.charAt(0) === ':')
-				port = port.substring(1);
-			else if (port.length)
-				return 'IPv6 地址格式应为 [地址] 或 [地址]:端口';
+		if (!isValidIPv6(host))
+			return '不是有效的 IPv6 地址：' + host;
+	} else {
+		colons = (item.match(/:/g) || []).length;
+
+		if (colons > 1) {
+			/* 裸 IPv6 */
+			host = item;
+			port = '';
 
 			if (!isValidIPv6(host))
 				return '不是有效的 IPv6 地址：' + host;
 		} else {
-			colons = (item.match(/:/g) || []).length;
+			colon = item.lastIndexOf(':');
 
-			if (colons > 1) {
+			if (colon > 0) {
+				host = item.substring(0, colon);
+				port = item.substring(colon + 1);
+			} else {
 				host = item;
 				port = '';
-
-				if (!isValidIPv6(host))
-					return '不是有效的 IPv6 地址：' + host;
-			} else {
-				var colon = item.lastIndexOf(':');
-
-				if (colon > 0) {
-					host = item.substring(0, colon);
-					port = item.substring(colon + 1);
-				} else {
-					host = item;
-					port = '';
-				}
-
-				if (port.length && !validateFilterPortValue(port))
-					return '端口必须是 1-65535：' + port;
 			}
-		}
 
-		if (!isValidHostname(host) && !isValidIPv4(host) && !isValidIPv6(host))
-			return '不是有效的主机名或 IP：' + host;
+			if (port.length && !validateFilterPortValue(port))
+				return '端口必须是 1-65535：' + port;
+		}
 	}
+
+	if (!isValidHostname(host) && !isValidIPv4(host) && !isValidIPv6(host))
+		return '不是有效的主机名或 IP：' + host;
+
+	/* 纯数字点号串只能是 IPv4，不能当域名放行 */
+	if (/^[0-9.]+$/.test(host) && !isValidIPv4(host))
+		return '不是有效的 IPv4 地址：' + host;
 
 	return true;
 }
