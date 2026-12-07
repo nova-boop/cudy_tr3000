@@ -37,10 +37,11 @@ function git_sparse_clone() {
 }
 
 # 自定义软件包：luci-app-taoistfuchen（FakeHTTP + FakeSIP，aarch64_cortex-a53）
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p package/custom
-rm -rf package/custom/fakehttp package/custom/luci-app-fakehttp
-cp -rf "$SCRIPT_DIR/package/custom/luci-app-taoistfuchen" package/custom/
+rm -rf package/custom/fakehttp package/custom/luci-app-fakehttp package/custom/luci-app-taoistfuchen
+git clone --depth=1 https://github.com/crackerfly/OpenWrt-TaoistFuchen.git /tmp/taoistfuchen
+cp -rf /tmp/taoistfuchen/luci-app-taoistfuchen package/custom/
+rm -rf /tmp/taoistfuchen
 
 
 # top install
