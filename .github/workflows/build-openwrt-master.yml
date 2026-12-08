@@ -372,15 +372,26 @@ jobs:
       run: |
         set +e
         echo "===== 清理前磁盘 ====="
-        df -h / | tail -1
+        df -h /
+        df -h "$GITHUB_WORKSPACE"
         # build_dir 是编译中间产物，最大且不被缓存，删除后可释放几十 GB
         rm -rf "$OPENWRT_PATH/build_dir"
         # staging_dir 只保留缓存需要的 host*/tool*，其余（target 等）删除
         find "$OPENWRT_PATH/staging_dir" -maxdepth 1 -mindepth 1 \
             ! -name 'host*' ! -name 'tool*' -exec rm -rf {} + 2>/dev/null
         rm -rf "$OPENWRT_PATH/tmp" "$OPENWRT_PATH/bin"
+        # 为 post-cache 的 tar/zstd 提供大盘临时目录（避免写满根分区 /tmp）
+        mkdir -p "$OPENWRT_PATH/tmp"
+        echo "TMPDIR=$OPENWRT_PATH/tmp" >> "$GITHUB_ENV"
+        echo "TEMP=$OPENWRT_PATH/tmp" >> "$GITHUB_ENV"
+        echo "TMP=$OPENWRT_PATH/tmp" >> "$GITHUB_ENV"
+        # 释放根分区空间（post-action 的临时文件可能落在 /tmp）
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost 2>/dev/null
+        sudo docker image prune -af 2>/dev/null
+        sudo apt-get clean 2>/dev/null
         echo "===== 清理后磁盘 ====="
-        df -h / | tail -1
+        df -h /
+        df -h "$GITHUB_WORKSPACE"
         echo "===== 保留的缓存内容 ====="
         du -sh "$OPENWRT_PATH"/staging_dir/host* "$OPENWRT_PATH"/staging_dir/tool* "$OPENWRT_PATH/.ccache" "$OPENWRT_PATH/dl" 2>/dev/null
         true
