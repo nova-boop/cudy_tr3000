@@ -56,13 +56,14 @@ if [ -f "$ATF_MK" ]; then
 		mkdir -p dl
 		ATF_GOT=$(sha256sum "dl/$ATF_FILE" 2>/dev/null | cut -d' ' -f1)
 		if [ "$ATF_GOT" != "$ATF_HASH" ]; then
-			rm -f "dl/$ATF_FILE"
+			[ -f "dl/$ATF_FILE" ] && echo "Removing mismatched ATF file (got $ATF_GOT expected $ATF_HASH)" && rm -f "dl/$ATF_FILE"
 			for ATF_BASE in \
-				"https://sources.cdn.openwrt.org" \
+				"https://downloads.openwrt.org/sources" \
 				"https://sources.openwrt.org" \
-				"https://downloads.openwrt.org/sources"; do
+				"https://sources.cdn.openwrt.org"; do
 				echo "Seeding ATF from ${ATF_BASE}/${ATF_FILE}"
-				if curl -fL --retry 3 --max-time 300 -o "dl/$ATF_FILE" "${ATF_BASE}/${ATF_FILE}"; then
+				if curl -fL -C - --connect-timeout 20 --max-time 1500 --retry 5 --retry-delay 5 --retry-all-errors \
+					-o "dl/$ATF_FILE" "${ATF_BASE}/${ATF_FILE}"; then
 					ATF_GOT=$(sha256sum "dl/$ATF_FILE" 2>/dev/null | cut -d' ' -f1)
 					if [ "$ATF_GOT" = "$ATF_HASH" ]; then
 						echo "ATF seeded OK: $ATF_FILE"
@@ -71,9 +72,13 @@ if [ -f "$ATF_MK" ]; then
 					echo "ATF hash mismatch from ${ATF_BASE}: got $ATF_GOT expected $ATF_HASH"
 					rm -f "dl/$ATF_FILE"
 				else
-					rm -f "dl/$ATF_FILE"
+					echo "ATF download incomplete from ${ATF_BASE}, keeping partial file for resume"
 				fi
 			done
+			ATF_GOT=$(sha256sum "dl/$ATF_FILE" 2>/dev/null | cut -d' ' -f1)
+			if [ "$ATF_GOT" != "$ATF_HASH" ]; then
+				echo "ERROR: ATF seed failed for $ATF_FILE (got ${ATF_GOT:-none} expected $ATF_HASH)"
+			fi
 		fi
 	fi
 fi
