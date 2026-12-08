@@ -59,8 +59,21 @@ src-git amneziawg https://github.com/this-username-has-been-taken/amneziawg-open
 # 关机
 git clone --depth=1 https://github.com/esirplayground/luci-app-poweroff package/luci-app-poweroff
 
-# 定时限速
-git clone --depth=1 https://github.com/sirpdboy/luci-app-eqosplus package/luci-app-eqosplus
+# luci-app-trafficctl (per-device monitor/limit/block/shape) - replaces eqosplus
+echo " "
+echo "Fetching luci-app-trafficctl from upstream..."
+TRAFFICCTL_PKG="/tmp/luci-app-trafficctl-src"
+rm -rf "$TRAFFICCTL_PKG"
+if git clone --depth=1 https://github.com/YusDyr/luci-app-trafficctl.git "$TRAFFICCTL_PKG"; then
+	rm -rf package/trafficctl package/luci-app-trafficctl
+	cp -rf "$TRAFFICCTL_PKG/trafficctl" package/
+	cp -rf "$TRAFFICCTL_PKG/luci-app-trafficctl" package/
+	rm -rf "$TRAFFICCTL_PKG"
+	echo "luci-app-trafficctl source copied to package/"
+else
+	echo "ERROR: failed to clone luci-app-trafficctl"
+	exit 1
+fi
 
 # NFT版上网时间控制插件
 git_sparse_clone main https://github.com/sirpdboy/luci-app-timecontrol luci-app-timecontrol
