@@ -70,7 +70,7 @@ jobs:
       with:
         swap-size-mb: 1024
         temp-reserve-mb: 100
-        root-reserve-mb: 1024
+        root-reserve-mb: 6144
 
     - name: Checkout
       uses: actions/checkout@main
@@ -376,18 +376,22 @@ jobs:
         df -h "$GITHUB_WORKSPACE"
         # build_dir 是编译中间产物，最大且不被缓存，删除后可释放几十 GB
         rm -rf "$OPENWRT_PATH/build_dir"
-        # staging_dir 只保留缓存需要的 host*/tool*，其余（target 等）删除
+        # staging_dir 只保留缓存需要的 host/toolchain（hostpkg 可重建，不缓存以省空间）
         find "$OPENWRT_PATH/staging_dir" -maxdepth 1 -mindepth 1 \
-            ! -name 'host*' ! -name 'tool*' -exec rm -rf {} + 2>/dev/null
-        rm -rf "$OPENWRT_PATH/tmp" "$OPENWRT_PATH/bin"
+            ! -name 'host' ! -name 'tool*' -exec rm -rf {} + 2>/dev/null
+        # 固件已上传，清理 bin/tmp/feeds 等大盘垃圾
+        rm -rf "$OPENWRT_PATH/tmp" "$OPENWRT_PATH/bin" "$OPENWRT_PATH/feeds" "$OPENWRT_PATH/logs"
         # 为 post-cache 的 tar/zstd 提供大盘临时目录（避免写满根分区 /tmp）
         mkdir -p "$OPENWRT_PATH/tmp"
         echo "TMPDIR=$OPENWRT_PATH/tmp" >> "$GITHUB_ENV"
         echo "TEMP=$OPENWRT_PATH/tmp" >> "$GITHUB_ENV"
         echo "TMP=$OPENWRT_PATH/tmp" >> "$GITHUB_ENV"
-        # 释放根分区空间（post-action 的临时文件可能落在 /tmp）
-        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost 2>/dev/null
+        # 释放根分区空间（post-action 的临时文件可能落在 /tmp；root 被 maximize-build-space 预留得很小）
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost \
+          /opt/hostedtoolcache /usr/local/.ghcup /usr/share/swift /usr/local/share/powershell \
+          /usr/local/share/chromium /usr/local/lib/heroku /usr/share/miniconda /opt/az 2>/dev/null
         sudo docker image prune -af 2>/dev/null
+        sudo rm -rf /var/lib/docker/buildkit 2>/dev/null
         sudo apt-get clean 2>/dev/null
         echo "===== 清理后磁盘 ====="
         df -h /
