@@ -53,14 +53,12 @@ src-git passwall_luci https://github.com/Openwrt-Passwall/openwrt-passwall.git;m
 sed -i '1i\
 src-git amneziawg https://github.com/this-username-has-been-taken/amneziawg-openwrt.git;master' feeds.conf.default
 
+echo "src-git trafficctl https://github.com/YusDyr/luci-app-trafficctl.git" >>feeds.conf.default
 # turboacc
 # curl -sSL https://raw.githubusercontent.com/mufeng05/turboacc/main/add_turboacc.sh -o add_turboacc.sh && bash add_turboacc.sh
 
 # 关机
 git clone --depth=1 https://github.com/esirplayground/luci-app-poweroff package/luci-app-poweroff
-
-# luci-app-trafficctl (per-device monitor/limit/block/shape) - replaces eqosplus
-git_sparse_clone main https://github.com/YusDyr/luci-app-trafficctl luci-app-trafficctl
 
 # NFT版上网时间控制插件
 git_sparse_clone main https://github.com/sirpdboy/luci-app-timecontrol luci-app-timecontrol
