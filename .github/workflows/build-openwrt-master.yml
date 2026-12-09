@@ -70,7 +70,10 @@ jobs:
       with:
         swap-size-mb: 1024
         temp-reserve-mb: 100
-        root-reserve-mb: 6144
+        # 根分区要留给缓存包的临时空间（缓存包先落到临时目录再解压），
+        # 之前只留 6G，实际连 /mnt 临时 PV 和 swap 一扣只剩 100MB，
+        # 3G 的缓存包必然 ENOSPC。留 24G，根分区实剩约 19G。
+        root-reserve-mb: 24576
 
     # 根分区在划出大盘后只剩 100MB 左右，而 @actions/cache 会把缓存包
     # 下到临时目录（默认 /tmp，在根分区上）→ 3G 的缓存包必然 ENOSPC。
