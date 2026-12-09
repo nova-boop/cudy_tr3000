@@ -11,7 +11,10 @@ env:
   CONFIG_FILE: OpenWrt-TR3000.config
   DIY_P1_SH: OpenWrt-part1.sh
   DIY_P2_SH: OpenWrt-part2.sh
-  CACHE_TOOLCHAIN: true
+  # 磁盘不够：maximize-build-space 之后根分区只剩 100MB，
+  # @actions/cache 的缓存包（3.2G）无处解压，恢复缓存必然 ENOSPC。
+  # 先关掉缓存，恢复时再开。
+  CACHE_TOOLCHAIN: false
   UPLOAD_BIN_DIR: false
   FIRMWARE_RELEASE: true
   FIRMWARE_TAG: CUDY_TR3000_V1_114M_IM_MASTER
@@ -69,21 +72,20 @@ jobs:
       uses: easimon/maximize-build-space@master
       with:
         swap-size-mb: 1024
-        temp-reserve-mb: 100
-        # 根分区要留给缓存包的临时空间（缓存包先落到临时目录再解压），
-        # 之前只留 6G，实际连 /mnt 临时 PV 和 swap 一扣只剩 100MB，
-        # 3G 的缓存包必然 ENOSPC。留 24G，根分区实剩约 19G。
-        root-reserve-mb: 24576
+        # /mnt 没有单独挂载，临时 PV 也建在根分区上，所以根分区最终剩余
+        # = temp-reserve-mb（root-reserve 只是根 PV 的大小，root-reserve
+        # 必须大于 temp-reserve，否则临时 PV 算不出尺寸）。
+        # 之前 temp-reserve-mb: 100 → 根分区只剩 100MB，缓存包无处解压。
+        temp-reserve-mb: 8192
+        root-reserve-mb: 12288
 
-    # 根分区在划出大盘后只剩 100MB 左右，而 @actions/cache 会把缓存包
-    # 下到临时目录（默认 /tmp，在根分区上）→ 3G 的缓存包必然 ENOSPC。
-    # 把 /tmp 挂到大盘上，缓存解压、编译临时文件都落大盘。
+    # 根分区只剩 100MB，/tmp 里的临时文件（gcc/ld、解压）会写满根分区，
+    # 把 /tmp 挂到大盘上。
     - name: Move /tmp to build disk
       run: |
         sudo mkdir -p "$GITHUB_WORKSPACE/tmp"
         sudo mount --bind "$GITHUB_WORKSPACE/tmp" /tmp
         df -h /tmp
-        df -h "$GITHUB_WORKSPACE"
 
     - name: Checkout
       uses: actions/checkout@main
@@ -120,13 +122,6 @@ jobs:
 
     - name: Cache Toolchain
       if: env.CACHE_TOOLCHAIN == 'true'
-      # 缓存包解压时先落到 RUNNER_TEMP（默认在根分区），根分区只剩几 GB，
-      # 3G 多的缓存包会 ENOSPC。把它指到工作区（大盘）上。
-      env:
-        RUNNER_TEMP: ${{ github.workspace }}/.runner_tmp
-        TMPDIR: ${{ github.workspace }}/.runner_tmp
-        TEMP: ${{ github.workspace }}/.runner_tmp
-        TMP: ${{ github.workspace }}/.runner_tmp
       uses: HiGarfield/cachewrtbuild@main
       with:
         ccache: true
@@ -221,7 +216,6 @@ jobs:
     #     tree -ifh $OPENWRT_PATH/files
         
     - name: Download DL Package
-      # 下载临时文件指到工作区（大盘）：根分区只剩几 GB，下载/解压会写满
       env:
         TMPDIR: ${{ github.workspace }}/tmp
         TEMP: ${{ github.workspace }}/tmp
@@ -232,7 +226,7 @@ jobs:
         make defconfig
         # make download 的 foreach 循环用 ';' 串联子目标，退出码只取最后一个，
         # 会掩盖 package/download 的失败。这里分阶段调用，失败则串行重试。
-        # 镜像偶发超时很常见，重试几轮再判失败。
+        # 没有缓存时源包全部现下，镜像偶发超时很常见，重试几轮再判失败。
         for t in tools/download toolchain/download package/download target/download; do
           echo "=== $t ==="
           ok=0
@@ -293,8 +287,6 @@ jobs:
         
     - name: Compile Firmware
       id: compile
-      # 编译临时文件（gcc/ld）默认写 /tmp（根分区），根分区空间有限；
-      # 指到工作区（大盘）上，避免编译把根分区写满。
       env:
         TMPDIR: ${{ github.workspace }}/tmp
         TEMP: ${{ github.workspace }}/tmp
