@@ -45,7 +45,6 @@ luci-app-poweroff=y
 luci-app-pushbot=y
 luci-app-samba4=y
 luci-app-socat=y
-luci-app-timecontrol=y
 luci-app-timewol=y
 luci-app-ttyd=y
 luci-app-uhttpd=y
