@@ -107,6 +107,13 @@ jobs:
 
     - name: Cache Toolchain
       if: env.CACHE_TOOLCHAIN == 'true'
+      # 缓存包解压时先落到 RUNNER_TEMP（默认在根分区），根分区只剩几 GB，
+      # 3G 多的缓存包会 ENOSPC。把它指到工作区（大盘）上。
+      env:
+        RUNNER_TEMP: ${{ github.workspace }}/.runner_tmp
+        TMPDIR: ${{ github.workspace }}/.runner_tmp
+        TEMP: ${{ github.workspace }}/.runner_tmp
+        TMP: ${{ github.workspace }}/.runner_tmp
       uses: HiGarfield/cachewrtbuild@main
       with:
         ccache: true
@@ -201,14 +208,28 @@ jobs:
     #     tree -ifh $OPENWRT_PATH/files
         
     - name: Download DL Package
+      # 下载临时文件指到工作区（大盘）：根分区只剩几 GB，下载/解压会写满
+      env:
+        TMPDIR: ${{ github.workspace }}/tmp
+        TEMP: ${{ github.workspace }}/tmp
+        TMP: ${{ github.workspace }}/tmp
       run: |
         cd $OPENWRT_PATH
+        mkdir -p "$GITHUB_WORKSPACE/tmp"
         make defconfig
         # make download 的 foreach 循环用 ';' 串联子目标，退出码只取最后一个，
-        # 会掩盖 package/download 的失败。这里分阶段调用，失败则串行重试一次。
+        # 会掩盖 package/download 的失败。这里分阶段调用，失败则串行重试。
+        # 镜像偶发超时很常见，重试几轮再判失败。
         for t in tools/download toolchain/download package/download target/download; do
           echo "=== $t ==="
-          make "$t" -j8 || make "$t" -j1 V=s
+          ok=0
+          for i in 1 2 3; do
+            if make "$t" -j8; then ok=1; break; fi
+            echo "=== $t attempt $i failed, retrying serially ==="
+            make "$t" -j1 V=s && { ok=1; break; }
+            sleep 30
+          done
+          [ "$ok" = 1 ] || { echo "ERROR: $t failed after 3 attempts"; exit 1; }
         done
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
@@ -259,6 +280,12 @@ jobs:
         
     - name: Compile Firmware
       id: compile
+      # 编译临时文件（gcc/ld）默认写 /tmp（根分区），根分区空间有限；
+      # 指到工作区（大盘）上，避免编译把根分区写满。
+      env:
+        TMPDIR: ${{ github.workspace }}/tmp
+        TEMP: ${{ github.workspace }}/tmp
+        TMP: ${{ github.workspace }}/tmp
       run: |
         cd $OPENWRT_PATH
         mkdir -p files/etc/uci-defaults
