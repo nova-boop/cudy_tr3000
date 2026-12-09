@@ -72,6 +72,16 @@ jobs:
         temp-reserve-mb: 100
         root-reserve-mb: 6144
 
+    # 根分区在划出大盘后只剩 100MB 左右，而 @actions/cache 会把缓存包
+    # 下到临时目录（默认 /tmp，在根分区上）→ 3G 的缓存包必然 ENOSPC。
+    # 把 /tmp 挂到大盘上，缓存解压、编译临时文件都落大盘。
+    - name: Move /tmp to build disk
+      run: |
+        sudo mkdir -p "$GITHUB_WORKSPACE/tmp"
+        sudo mount --bind "$GITHUB_WORKSPACE/tmp" /tmp
+        df -h /tmp
+        df -h "$GITHUB_WORKSPACE"
+
     - name: Checkout
       uses: actions/checkout@main
 
