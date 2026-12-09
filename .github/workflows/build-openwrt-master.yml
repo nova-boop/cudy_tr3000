@@ -15,6 +15,10 @@ env:
   # @actions/cache 的缓存包（3.2G）无处解压，恢复缓存必然 ENOSPC。
   # 先关掉缓存，恢复时再开。
   CACHE_TOOLCHAIN: false
+  # 临时文件（gcc/ld、解压、mktemp）统一放大盘，别写根分区
+  TMPDIR: ${{ github.workspace }}/tmp
+  TEMP: ${{ github.workspace }}/tmp
+  TMP: ${{ github.workspace }}/tmp
   UPLOAD_BIN_DIR: false
   FIRMWARE_RELEASE: true
   FIRMWARE_TAG: CUDY_TR3000_V1_114M_IM_MASTER
@@ -84,6 +88,8 @@ jobs:
 
     - name: Clone Source Code
       run: |
+        # actions/checkout 会 git clean 工作区，tmp 目录要在 checkout 之后建
+        mkdir -p "$GITHUB_WORKSPACE/tmp"
         df -hT $GITHUB_WORKSPACE
         git clone -b $REPO_BRANCH --single-branch $REPO_URL openwrt
         cd openwrt
@@ -208,13 +214,8 @@ jobs:
     #     tree -ifh $OPENWRT_PATH/files
         
     - name: Download DL Package
-      env:
-        TMPDIR: ${{ github.workspace }}/tmp
-        TEMP: ${{ github.workspace }}/tmp
-        TMP: ${{ github.workspace }}/tmp
       run: |
         cd $OPENWRT_PATH
-        mkdir -p "$GITHUB_WORKSPACE/tmp"
         make defconfig
         # make download 的 foreach 循环用 ';' 串联子目标，退出码只取最后一个，
         # 会掩盖 package/download 的失败。这里分阶段调用，失败则串行重试。
@@ -279,13 +280,8 @@ jobs:
         
     - name: Compile Firmware
       id: compile
-      env:
-        TMPDIR: ${{ github.workspace }}/tmp
-        TEMP: ${{ github.workspace }}/tmp
-        TMP: ${{ github.workspace }}/tmp
       run: |
         cd $OPENWRT_PATH
-        mkdir -p "$GITHUB_WORKSPACE/tmp"
         mkdir -p files/etc/uci-defaults
         cp $GITHUB_WORKSPACE/scripts/init-settings.sh files/etc/uci-defaults/99-init-settings
         echo -e "$(nproc) thread compile"
