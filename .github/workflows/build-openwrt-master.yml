@@ -182,6 +182,28 @@ jobs:
           du -h $OPENWRT_PATH/files
           tree -ifh $OPENWRT_PATH/files
 
+      - name: Download ttyd
+        run: |
+          cd $OPENWRT_PATH
+
+          # 取最后一个正式版（GitHub API）
+          LATEST_VERSION=$(curl -sSf https://api.github.com/repos/tsl0922/ttyd/releases/latest | jq -r '.tag_name')
+          echo "ttyd version: $LATEST_VERSION"
+
+          URL="https://github.com/tsl0922/ttyd/releases/download/${LATEST_VERSION}"
+          curl -sSfLO "$URL/ttyd.aarch64"
+          curl -sSfLO "$URL/SHA256SUMS"
+          grep 'ttyd.aarch64$' SHA256SUMS | sha256sum -c -
+
+          # 官方静态编译版，自带 libwebsockets：
+          # 系统 libwebsockets 5.1.0 改了 lws_service 行为，包内编译的 ttyd 1.7.7
+          # 绑定端口后事件循环立刻返回并销毁 context，程序静默退出。
+          mkdir -p $OPENWRT_PATH/files/usr/bin
+          mv ttyd.aarch64 $OPENWRT_PATH/files/usr/bin/ttyd
+          chmod +x $OPENWRT_PATH/files/usr/bin/ttyd
+          ls -lh $OPENWRT_PATH/files/usr/bin/ttyd
+          file $OPENWRT_PATH/files/usr/bin/ttyd
+
       - name: Download naiveproxy
         run: |
           cd $OPENWRT_PATH
