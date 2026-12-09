@@ -79,14 +79,6 @@ jobs:
         temp-reserve-mb: 8192
         root-reserve-mb: 12288
 
-    # 根分区只剩 100MB，/tmp 里的临时文件（gcc/ld、解压）会写满根分区，
-    # 把 /tmp 挂到大盘上。
-    - name: Move /tmp to build disk
-      run: |
-        sudo mkdir -p "$GITHUB_WORKSPACE/tmp"
-        sudo mount --bind "$GITHUB_WORKSPACE/tmp" /tmp
-        df -h /tmp
-
     - name: Checkout
       uses: actions/checkout@main
 
@@ -293,6 +285,7 @@ jobs:
         TMP: ${{ github.workspace }}/tmp
       run: |
         cd $OPENWRT_PATH
+        mkdir -p "$GITHUB_WORKSPACE/tmp"
         mkdir -p files/etc/uci-defaults
         cp $GITHUB_WORKSPACE/scripts/init-settings.sh files/etc/uci-defaults/99-init-settings
         echo -e "$(nproc) thread compile"
